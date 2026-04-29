@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="is">
+<head>
+    <meta charset="UTF-8">
+    <title>Millifærslupantanir - Dynamics 365 Business Central</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin: 0; background: #fff; color: #323130; font-size: 11px; overflow: hidden; user-select: none; }
+        
+        /* Z-INDEX GUIDE:
+           Top Bar: 30000
+           Pause Screen: 20000
+           Briefing Modal: 15000
+           Main Content: 1000
+        */
+
+        /* Dynamics Top Bar - ZAWSZE NA WIERZCHU */
+        .top-bar { 
+            background: #1a1a1a; color: white; height: 32px; 
+            display: flex; align-items: center; padding: 0 12px; 
+            justify-content: space-between; 
+            position: fixed; top: 0; width: 100%; z-index: 30000; 
+        }
+        
+        /* Navigation White Bar */
+        .nav-bar { background: #fff; border-bottom: 1px solid #edebe9; padding: 12px 20px; display: flex; gap: 20px; color: #000; font-size: 14px; margin-top: 32px; }
+        .nav-bar span { color: #605e5c; }
+
+        /* Action Bar */
+        .action-bar { background: #f3f2f1; border-bottom: 1px solid #d2d0ce; padding: 6px 20px; display: flex; gap: 15px; align-items: center; }
+        
+        /* Action Buttons */
+        .action-item { color: #0078d4; cursor: pointer; display: flex; align-items: center; gap: 4px; font-size: 12px; font-weight: bold; }
+        .nytt-btn { padding: 4px 8px; border: 1px solid transparent; }
+        .active-blink { border: 1px solid #0078d4; background: #fff; animation: blink 1.5s infinite; }
+        @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+
+        /* Main Layout */
+        .main-layout { display: flex; height: calc(100vh - 112px); }
+        .sidebar { width: 200px; border-right: 1px solid #edebe9; padding: 15px 0; background: #fff; flex-shrink: 0; }
+        .sidebar-item { padding: 6px 20px; color: #605e5c; cursor: pointer; }
+        .sidebar-item.active { color: #0078d4; font-weight: bold; border-left: 2px solid #0078d4; padding-left: 18px; }
+
+        /* Workspace */
+        #main-workspace { flex-grow: 1; display: grid; grid-template-columns: 1fr 280px; background: #faf9f8; }
+        .content-area { padding: 25px; position: relative; }
+        .rules-side-panel { background: #fff; padding: 20px; border-left: 1px solid #d2d0ce; display: flex; flex-direction: column; }
+
+        /* 1:1 PAUSE SCREEN OVERLAY - Teraz przykrywa wszystko poza top-barem */
+        #pause-screen {
+            position: fixed; top: 32px; left: 0; width: 100%; height: calc(100% - 32px);
+            background: #d2d2d2; z-index: 20000; display: none;
+            justify-content: center; align-items: center;
+        }
+        .pause-modal {
+            background: white; width: 420px; padding: 25px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.15);
+            display: flex; flex-direction: column; position: relative;
+        }
+        .pause-info-icon { color: #0078d4; font-size: 20px; position: absolute; left: 15px; top: 22px; }
+        .pause-title { font-size: 14px; font-weight: 600; color: #323130; margin-left: 25px; margin-bottom: 12px; }
+        .pause-text { font-size: 12px; color: #323130; margin-left: 25px; margin-bottom: 20px; line-height: 1.4; }
+        .pause-btn-container { text-align: right; }
+        .pause-btn { background: #fff; border: 1px solid #8a8886; color: #323130; padding: 6px 24px; font-size: 12px; cursor: pointer; }
+        .pause-btn:hover { background: #f3f2f1; }
+
+        /* Briefing Modal */
+        #briefing-modal {
+            position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            width: 450px; background: white; border: 1px solid #0078d4; z-index: 15000;
+            box-shadow: 0 15px 40px rgba(0,0,0,0.3); display: none; padding: 25px;
+        }
+        .modal-header { font-size: 16px; font-weight: bold; color: #0078d4; margin-bottom: 20px; border-bottom: 1px solid #eee; padding-bottom: 10px; }
+        .modal-rule { margin-bottom: 8px; padding: 8px; background: #fdf2f2; border-left: 3px solid #a4262c; font-size: 12px; }
+
+        /* Document Styling */
+        .doc-card { background: white; border: 1px solid #d2d0ce; padding: 30px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); position: relative; }
+        .field { display: flex; margin-bottom: 10px; border-bottom: 1px solid #f3f2f1; padding-bottom: 5px; }
+        .label { width: 130px; color: #605e5c; font-size: 10px; text-transform: uppercase; }
+        .value { font-weight: bold; color: #323130; font-size: 12px; }
+        
+        .btn-group { margin-top: 30px; display: flex; gap: 15px; }
+        .btn-p { padding: 10px 30px; border: 1px solid #d2d0ce; cursor: pointer; font-weight: bold; background: white; }
+        .btn-p:hover { background: #f3f2f1; }
+
+        .system-stats { margin-top: auto; padding-top: 15px; border-top: 1px solid #eee; font-size: 10px; color: #888; }
+        .stamp { position: absolute; top: 30%; left: 40%; border: 6px solid; padding: 10px 30px; font-size: 32px; font-weight: bold; display: none; z-index: 100; pointer-events: none; }
+    </style>
+</head>
+<body>
+
+<div class="top-bar">
+    <span>Dynamics 365 Business Central</span>
+    <div style="opacity: 0.7;">🔍 &nbsp; 🔔 &nbsp; ⚙️ &nbsp; ❓ &nbsp; W</div>
+</div>
+
+<!-- 1:1 PAUSE SCREEN -->
+<div id="pause-screen">
+    <div class="pause-modal">
+        <span class="pause-info-icon">ⓘ</span>
+        <div class="pause-title">Dynamics 365 Business Central</div>
+        <div class="pause-text">Hlé var gert á meðan þú varst í burtu. Uppfærðu til að halda áfram.</div>
+        <div class="pause-btn-container">
+            <button class="pause-btn" onclick="resumeGame()">Uppfæra</button>
+        </div>
+    </div>
+</div>
+
+<!-- Rules Briefing Modal -->
+<div id="briefing-modal">
+    <div class="modal-header" id="modal-title">Dagsins reglur - Dagur 1</div>
+    <div id="modal-rules-content"></div>
+    <div style="text-align: right; margin-top: 20px;">
+        <button onclick="confirmBriefing()" style="background: #0078d4; color: white; border: none; padding: 10px 30px; cursor: pointer; font-weight: bold;">Byrja vinnu (OK)</button>
+    </div>
+</div>
+
+<div class="nav-bar">
+    <b>Fagkaup</b> <span>Sala</span> <span>Innkaup</span> <span>Bókuð fylgiskjöl</span> <span>Allar skýrslur</span>
+</div>
+
+<div class="action-bar">
+    <div class="action-item nytt-btn active-blink" id="btn-nytt" onclick="prepareDay()">
+        <span style="font-size: 18px;">+</span> <span>Nýtt</span>
+    </div>
+    <div class="action-item" style="margin-left: 20px; color: #323130;">Tími: <b id="timer-val">01:00</b></div>
+</div>
+
+<div class="main-layout">
+    <div class="sidebar">
+        <div class="sidebar-item active">Yfirlit: Allt</div>
+        <div class="sidebar-item">SELFOSS - SM68</div>
+        <div class="sidebar-item">KH - Selfoss</div>
+        <div class="sidebar-item">Akureyri - Sales</div>
+        <div class="sidebar-item">Reyðarfjörður</div>
+    </div>
+
+    <div id="main-workspace">
+        <div class="content-area">
+            <div class="doc-card">
+                <div id="stamp" class="stamp"></div>
+                <div style="font-weight: bold; color: #0078d4; font-size: 14px; margin-bottom: 20px;">Millifærslupöntun</div>
+                
+                <div class="field"><div class="label">Tilvísunarnúmer</div><div class="value" id="doc-nr">-</div></div>
+                <div class="field"><div class="label">Viðskiptamaður</div><div class="value" id="doc-cust">-</div></div>
+                <div class="field"><div class="label">Frá deild</div><div class="value" id="doc-from">-</div></div>
+                <div class="field"><div class="label">Notandi</div><div class="value" id="doc-user">-</div></div>
+                <div class="field"><div class="label">Vöruflokkur</div><div class="value" id="doc-cat">-</div></div>
+                <div class="field"><div class="label">UPPHÆÐ</div><div class="value" id="doc-amt">-</div></div>
+                <div class="field"><div class="label">FORGANGUR</div><div class="value" id="doc-pri">-</div></div>
+
+                <div class="btn-group">
+                    <button class="btn-p" onclick="makeDecision(true)" style="color: #107c10;">BÓKA (Post)</button>
+                    <button class="btn-p" onclick="makeDecision(false)" style="color: #a4262c;">HAFNA (Reject)</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="rules-side-panel">
+            <div style="font-weight: bold; color: #a4262c; margin-bottom: 10px; border-bottom: 1px solid #a4262c;">Vinnureglur</div>
+            <div id="side-rules-list" style="font-size: 10px; line-height: 1.5;"></div>
+            
+            <div class="system-stats">
+                <div style="margin-bottom:3px;">Kerfi ID: BC-PRD-ICE-77</div>
+                <div style="margin-bottom:3px;">Dagur: <span id="day-val">1</span></div>
+                <div style="margin-bottom:3px;">Orðspor: <span id="rep-val">100</span>%</div>
+                <div>Staðfestar: <span id="count-val">0</span> / 10</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const users = ["WINNT\\SIGURDUR", "WINNT\\GUÐJÓNV", "WINNT\\HJALTI", "WINNT\\PETURORRI", "WINNT\\BJORNV", "WINNT\\JOHNNY", "WINNT\\ULLA", "WINNT\\RAGNAR", "WINNT\\MARTEINN", "WINNT\\GUDNI", "WINNT\\ARNI"];
+    const locations = ["KLETT", "VOWVH", "GRUND", "FJÁRDAÁL", "KEFLAVÍK", "AKUREYRI", "SM68", "SELFOSS", "REYÐARFJÖRÐUR"];
+    const categories = ["Pípulagnir", "Raflagnir", "Verkfæri", "Múrverk", "Kæling", "Gler"];
+    const companies = ["AGS pípulagnir ehf.", "Vökvakerfi hf", "Tengill ehf.", "Straumrás hf", "Eimskip Ísland ehf.", "Elkem Ísland ehf.", "Samherji fiskeldi ehf.", "IKEA-Miklatorg hf", "Reykjavíkurborg", "Landsvirkjun"];
+
+    let day = 1;
+    let rep = 100;
+    let count = 0;
+    let timeLeft = 60;
+    let isPaused = false; 
+    let hasStarted = false;
+    let currentCase = {};
+    let activeRules = [];
+    let timerInterval = null;
+
+    function prepareDay() {
+        if (hasStarted && !isPaused) return;
+        
+        activeRules = [{ text: "Gagnagrunnur: Athugaðu notanda og stað.", check: (c) => users.includes(c.user) && locations.includes(c.from) }];
+        
+        if (day > 1) {
+            let u = users[day % users.length];
+            activeRules.push({ text: `BANN: ${u} er ekki með heimild.`, check: (c) => c.user !== u });
+        }
+        if (day > 2) {
+            let loc = locations[day % locations.length];
+            activeRules.push({ text: `VIÐHALD: Engar sendingar frá ${loc}.`, check: (c) => c.from !== loc });
+        }
+        if (day > 3) {
+            let limit = 550000 - (day * 20000);
+            activeRules.push({ text: `HÁMARK: Ekki bóka yfir ${limit.toLocaleString()} ISK.`, check: (c) => c.amt <= limit });
+        }
+        if (day > 4) {
+            let cat = categories[day % categories.length];
+            activeRules.push({ text: `EFTIRLIT: Athuga sérstaklega ${cat}. (Hafna)`, check: (c) => c.cat !== cat });
+        }
+
+        document.getElementById('modal-title').innerText = `Reglur dagsins - Dagur ${day}`;
+        document.getElementById('modal-rules-content').innerHTML = activeRules.map(r => `<div class="modal-rule">${r.text}</div>`).join('');
+        document.getElementById('briefing-modal').style.display = 'block';
+    }
+
+    function confirmBriefing() {
+        document.getElementById('briefing-modal').style.display = 'none';
+        document.getElementById('side-rules-list').innerHTML = activeRules.map(r => `<div style="margin-bottom:5px; color:#a4262c;">• ${r.text}</div>`).join('');
+        
+        hasStarted = true;
+        isPaused = false;
+        count = 0;
+        timeLeft = 60;
+        generateCase();
+        if (timerInterval) clearInterval(timerInterval);
+        timerInterval = setInterval(tick, 1000);
+        document.getElementById('btn-nytt').classList.remove('active-blink');
+    }
+
+    function generateCase() {
+        document.getElementById('stamp').style.display = 'none';
+        let isFake = Math.random() < 0.35;
+
+        currentCase = {
+            nr: "VM-" + Math.floor(Math.random()*900000 + 2000000),
+            cust: companies[Math.floor(Math.random()*companies.length)],
+            user: (isFake && Math.random() < 0.5) ? "WINNT\\UNKNOWN" : users[Math.floor(Math.random()*users.length)],
+            from: (isFake && Math.random() < 0.5) ? "LONDON" : locations[Math.floor(Math.random()*locations.length)],
+            cat: categories[Math.floor(Math.random()*categories.length)],
+            amt: Math.floor(Math.random()*600000 + 5000),
+            pri: Math.random() > 0.75 ? "ÁRÍÐANDI" : "ALMENNT",
+            isValid: true
+        };
+
+        for (let r of activeRules) {
+            if (!r.check(currentCase)) { currentCase.isValid = false; break; }
+        }
+
+        document.getElementById('doc-nr').innerText = currentCase.nr;
+        document.getElementById('doc-cust').innerText = currentCase.cust;
+        document.getElementById('doc-user').innerText = currentCase.user;
+        document.getElementById('doc-from').innerText = currentCase.from;
+        document.getElementById('doc-cat').innerText = currentCase.cat;
+        document.getElementById('doc-amt').innerText = currentCase.amt.toLocaleString() + " ISK";
+        document.getElementById('doc-pri').innerText = currentCase.pri;
+        document.getElementById('doc-pri').style.color = currentCase.pri === 'ÁRÍÐANDI' ? '#a4262c' : '#323130';
+    }
+
+    function makeDecision(approved) {
+        if (isPaused || !hasStarted) return;
+        const stamp = document.getElementById('stamp');
+        stamp.style.display = 'block';
+
+        if (approved === currentCase.isValid) {
+            stamp.innerText = approved ? "SAMÞYKKT" : "HAFNAÐ";
+            stamp.style.color = approved ? "#107c10" : "#a4262c";
+            stamp.style.borderColor = approved ? "#107c10" : "#a4262c";
+            count++;
+        } else {
+            rep -= 15;
+            stamp.innerText = "VILLA!";
+            stamp.style.color = "orange";
+            stamp.style.borderColor = "orange";
+        }
+        
+        document.getElementById('rep-val').innerText = rep;
+        document.getElementById('count-val').innerText = count;
+        
+        if (rep <= 0) { alert("AÐGANGI LOKAÐ! Orðspor of lágt."); location.reload(); }
+        setTimeout(generateCase, 300);
+    }
+
+    function tick() {
+        if (isPaused) return;
+        timeLeft--;
+        document.getElementById('timer-val').innerText = `00:${timeLeft.toString().padStart(2, '0')}`;
+        if (timeLeft <= 0) {
+            clearInterval(timerInterval);
+            isPaused = true;
+            endDay();
+        }
+    }
+
+    function endDay() {
+        let msg = `Dagur ${day} búinn.\nKPI: ${count}/10\n`;
+        if (count < 10) {
+            rep -= 20;
+            msg += "Léleg frammistaða. -20% orðspor.";
+        } else {
+            let bonus = count - 10;
+            rep = Math.min(100, rep + bonus);
+            msg += `Góð vinna! +${bonus}% bónus.`;
+        }
+        alert(msg);
+        day++;
+        hasStarted = false;
+        document.getElementById('day-val').innerText = day;
+        document.getElementById('rep-val').innerText = rep;
+        document.getElementById('btn-nytt').classList.add('active-blink');
+        document.getElementById('timer-val').innerText = "01:00";
+    }
+
+    function triggerPauseOverlay() {
+        isPaused = true;
+        document.getElementById('pause-screen').style.display = 'flex';
+    }
+
+    function resumeGame() {
+        // Ta funkcja tylko zdejmuje overlay. 
+        // Jeśli hasStarted jest true, timer będzie leciał dalej w tick()
+        isPaused = false;
+        document.getElementById('pause-screen').style.display = 'none';
+    }
+
+    // TRIGGER PAUSE ON ANY LOST FOCUS
+    window.onblur = triggerPauseOverlay;
+    document.addEventListener("visibilitychange", () => {
+        if (document.hidden) triggerPauseOverlay();
+    });
+
+</script>
+</body>
+</html>
